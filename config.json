@@ -69,6 +69,23 @@
     "ratio": 1.6
   },
   "custom_models": {
+    "deepseek-v4.1-flash-1017": {
+      "cache_creation_input_token_cost": 1e-06,
+      "cache_creation_input_token_cost_above_1hr": 1e-06,
+      "cache_read_input_token_cost": 2e-08,
+      "input_cost_per_token": 1e-06,
+      "litellm_provider": "deepseek",
+      "mode": "chat",
+      "output_cost_per_token": 4e-06,
+      "plaza_peak_pricing": {
+        "cache_read_price": 4e-08,
+        "cache_write_1h_price": 2e-06,
+        "cache_write_price": 2e-06,
+        "input_price": 2e-06,
+        "output_price": 8e-06
+      },
+      "supports_prompt_caching": true
+    },
     "claude-sonnet-5": {
       "_comment": "Per platform.claude.com/docs/en/about-claude/pricing: 'The $2/$10 per million input/output token pricing for Claude Sonnet 5 ... is now the standard price. The previously scheduled increase to $3/$15 ... on September 1, 2026 will not occur.' This is the permanent standard price; do NOT remove this override on 2026-09-01.",
       "cache_creation_input_token_cost": 2.5e-06,
