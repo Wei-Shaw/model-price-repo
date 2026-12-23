@@ -75,6 +75,12 @@ Aliases create copies of an existing model's pricing under a new key:
 }
 ```
 
+For a stale upstream pointer, set `replace_if_alias_of` to the old target.
+The override applies only when the entire upstream entry is a single
+`alias_of` pointing at that target. A different target or a concrete upstream
+price card wins automatically. These aliases affect pricing only and do not
+change the model ID sent to a provider.
+
 If the source model doesn't exist in the filtered data, the alias is skipped with a warning.
 
 ## Running locally
