@@ -10,6 +10,16 @@ class LatestPriceTests(unittest.TestCase):
         config = Path(__file__).resolve().parents[1] / "config.json"
         self.config = json.loads(config.read_text(encoding="utf-8"))
 
+    def test_standard_and_highspeed_cards_are_distinct(self):
+        cards = self.config["custom_models"]
+        fields = ("input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost")
+        for name, expected in (
+            ("minimax-m4", (8e-7, 3.1e-6, 5e-8)),
+            ("minimax-m4-highspeed", (1.6e-6, 6.2e-6, 1e-7)),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(tuple(cards[name][field] for field in fields), expected)
+
     def test_stale_provider_aliases_follow_the_configured_cards(self):
         upstream = {
             "moonshot/kimi-latest": {"alias_of": "moonshot/kimi-k3"},
