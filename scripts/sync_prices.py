@@ -263,8 +263,12 @@ def apply_aliases(data: dict, aliases: dict, upstream_keys: frozenset = frozense
     """
     for alias_key, alias_cfg in aliases.items():
         if alias_key in upstream_keys:
-            log.info("Alias '%s' skipped: upstream provides this model directly.", alias_key)
-            continue
+            # Replace only the exact stale pointer. A real price card or a
+            # newer upstream target must take precedence on the next sync.
+            stale = alias_cfg.get("replace_if_alias_of")
+            if not stale or data.get(alias_key) != {"alias_of": stale}:
+                log.info("Alias '%s' skipped: upstream provides this model directly.", alias_key)
+                continue
         source = alias_cfg.get("source", "")
         if source not in data:
             log.warning(
