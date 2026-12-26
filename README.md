@@ -9,7 +9,9 @@ A GitHub Actions workflow runs every 10 minutes (and on manual trigger):
 1. Downloads the full `model_prices_and_context_window.json` from litellm
 2. Filters models by the prefix rules in `config.json`, then picks up models that
    upstream only publishes under a provider prefix (`provider_sources`, e.g.
-   `gemini/gemini-4-neon` → `gemini-4-neon`)
+   `gemini/gemini-4-neon` → `gemini-4-neon`), expanding any upstream `alias_of`
+   entries into full pricing objects so downstream consumers always get complete
+   model definitions
 3. Merges into the existing output (additive — never removes models). With
    `update_existing: true`, every model upstream provides is rebuilt from upstream
    on each run, so upstream price changes (and removed fields) are picked up
@@ -41,7 +43,7 @@ All settings live in [`config.json`](config.json):
 | `sync_mode` | `"additive"` (only add new) or `"full"` (replace each run) |
 | `update_existing` | `true`: upstream is the source of truth for models it provides (see Precedence). `false`: legacy — existing entries only absorb new upstream fields, custom fields override |
 | `prefix_filters` | List of prefixes — a model key must start with one to be included |
-| `provider_sources` | List of `{"provider": "gemini/", "prefixes": ["gemini-"], "lowercase": false}` — strip the provider prefix from upstream keys and include the result if it starts with one of `prefixes` (`lowercase` lower-cases the name, e.g. `minimax/MiniMax-M3` → `minimax-m3`). `alias_of` targets are rewritten accordingly |
+| `provider_sources` | List of `{"provider": "gemini/", "prefixes": ["gemini-"], "lowercase": false}` — strip the provider prefix from upstream keys and include the result if it starts with one of `prefixes` (`lowercase` lower-cases the name, e.g. `minimax/MiniMax-M3` → `minimax-m3`). Upstream `alias_of` entries are resolved and expanded into full pricing objects |
 | `exclude_patterns` | Substring patterns to exclude (applied before prefix matching) |
 | `aliases` | Map alias model keys to existing source models (deep copy pricing) |
 | `custom_models` | Manually defined pricing objects (see Precedence) |

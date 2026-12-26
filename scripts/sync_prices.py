@@ -124,7 +124,9 @@ def filter_upstream(data: dict, config: dict) -> dict:
         # Then check prefix match
         if prefixes and not key.startswith(prefixes):
             continue
-        filtered[key] = value
+        if not isinstance(value, dict):
+            continue
+        filtered[key] = copy.deepcopy(value)
 
     log.info("Filtered to %d models (from %d upstream).", len(filtered), len(data))
     return filtered
@@ -140,8 +142,10 @@ def collect_provider_models(data: dict, filtered: dict, config: dict) -> dict:
     Precedence: bare upstream keys (already in ``filtered``) always win, then
     provider sources in the order they are listed. ``exclude_patterns`` apply
     to the stripped name. ``alias_of`` targets pointing at the same provider
-    are rewritten to the stripped name. ``"lowercase": true`` lower-cases the
-    stripped name (e.g. ``minimax/MiniMax-M3`` -> ``minimax-m3``).
+    are rewritten to the stripped name when that target is present in the
+    filtered output (otherwise kept raw for upstream fallback resolution).
+    ``"lowercase": true`` lower-cases the stripped name (e.g.
+    ``minimax/MiniMax-M3`` -> ``minimax-m3``).
     """
     sources = config.get("provider_sources", [])
     if not sources:
@@ -150,6 +154,8 @@ def collect_provider_models(data: dict, filtered: dict, config: dict) -> dict:
 
     picked: dict = {}
     origin: dict = {}
+    strip_fn_by_name: dict = {}
+    provider_by_name: dict = {}
     for src in sources:
         provider = src.get("provider", "")
         name_prefixes = tuple(src.get("prefixes", []))
@@ -158,9 +164,9 @@ def collect_provider_models(data: dict, filtered: dict, config: dict) -> dict:
             log.warning("provider_sources entry %r is invalid; skipping.", src)
             continue
 
-        def strip(full_key: str) -> str:
-            stripped = full_key[len(provider):]
-            return stripped.lower() if lowercase else stripped
+        def strip(full_key: str, _p: str = provider, _lc: bool = lowercase) -> str:
+            stripped = full_key[len(_p):]
+            return stripped.lower() if _lc else stripped
 
         for key, value in data.items():
             if not key.startswith(provider):
@@ -177,24 +183,213 @@ def collect_provider_models(data: dict, filtered: dict, config: dict) -> dict:
                 continue
             if not isinstance(value, dict):
                 continue
-            value = copy.deepcopy(value)
-            target = value.get("alias_of")
-            if isinstance(target, str) and target.startswith(provider):
-                value["alias_of"] = strip(target)
-            picked[name] = value
+            picked[name] = copy.deepcopy(value)
             origin[name] = key
+            strip_fn_by_name[name] = strip
+            provider_by_name[name] = provider
 
-    # Drop alias entries whose target cannot be resolved in the output.
-    for name in [n for n, v in picked.items() if "alias_of" in v]:
-        target = picked[name]["alias_of"]
-        if target not in filtered and target not in picked:
-            log.warning("Provider alias '%s' -> '%s' has no resolvable target; skipping.", name, target)
-            del picked[name]
+    for name, value in picked.items():
+        target = value.get("alias_of")
+        provider = provider_by_name[name]
+        if isinstance(target, str) and target.startswith(provider):
+            stripped_target = strip_fn_by_name[name](target)
+            if stripped_target in filtered or stripped_target in picked:
+                value["alias_of"] = stripped_target
 
     for name in sorted(picked):
         log.info("Provider model '%s' <- '%s'.", name, origin[name])
     log.info("Collected %d provider-prefixed models.", len(picked))
     return picked
+
+
+MAX_ALIAS_DEPTH = 32
+
+
+def _map_target_to_output(
+    raw_target: str,
+    output_models: dict,
+    provider_sources: list[dict],
+) -> str | None:
+    """Map an upstream ``alias_of`` target to a key in ``output_models`` if present."""
+    if raw_target in output_models:
+        return raw_target
+    for src in provider_sources:
+        provider = src.get("provider", "")
+        if not provider.endswith("/") or not raw_target.startswith(provider):
+            continue
+        stripped = raw_target[len(provider):]
+        if src.get("lowercase", False):
+            stripped = stripped.lower()
+        if stripped in output_models:
+            return stripped
+    return None
+
+
+def _inspect_alias_entry(entry: object) -> tuple[str, str | None, dict]:
+    """Classify a model dict as ``('normal', None, clean_dict)``,
+    ``('alias', target, extra_fields)``, or ``('invalid', None, {})``.
+    """
+    if not isinstance(entry, dict) or not entry:
+        return "invalid", None, {}
+    if "alias_of" not in entry:
+        return "normal", None, entry
+
+    raw_target = entry["alias_of"]
+    extra = {k: v for k, v in entry.items() if k != "alias_of"}
+    if isinstance(raw_target, str) and raw_target.strip():
+        return "alias", raw_target, extra
+    if raw_target is None and extra:
+        return "normal", None, extra
+    return "invalid", None, {}
+
+
+def resolve_upstream_aliases(
+    selected: dict,
+    upstream: dict,
+    config: dict,
+) -> tuple[dict, dict[str, tuple[str, dict]]]:
+    """Expand ``alias_of`` entries into full pricing objects.
+
+    Resolves targets against ``selected`` first (rewriting provider prefixes via
+    ``provider_sources`` when needed) so canonical output precedence is
+    respected, falling back to raw ``upstream`` for unexported targets.
+    Supports multi-hop chains and detects cycles. Unresolvable alias entries
+    are logged and dropped so ``alias_of`` never leaks into the output.
+
+    Returns ``(resolved_selected, output_alias_deps)`` where
+    ``output_alias_deps`` maps ``alias_key -> (target_output_key, extra_fields)``
+    for aliases whose target lives in ``resolved_selected``.
+    """
+    provider_sources = config.get("provider_sources", [])
+
+    def resolve_node(
+        scope: str,
+        key: str,
+        trail: tuple[tuple[str, str], ...],
+    ) -> tuple[dict, tuple[str, dict] | None, str] | None:
+        if len(trail) > MAX_ALIAS_DEPTH:
+            return None
+        source_map = selected if scope == "output" else upstream
+        if key not in source_map:
+            return None
+
+        status, raw_target, fields = _inspect_alias_entry(source_map[key])
+        if status == "invalid":
+            return None
+        if status == "normal":
+            return copy.deepcopy(fields), None, key
+
+        assert raw_target is not None
+        next_trail = trail + ((scope, key),)
+        child_res = None
+        next_scope = ""
+        next_key = ""
+
+        mapped_output = _map_target_to_output(raw_target, selected, provider_sources)
+        if mapped_output is not None and ("output", mapped_output) not in next_trail:
+            child_res = resolve_node("output", mapped_output, next_trail)
+            if child_res is not None:
+                next_scope = "output"
+                next_key = mapped_output
+
+        if (
+            child_res is None
+            and raw_target in upstream
+            and ("upstream", raw_target) not in next_trail
+        ):
+            child_res = resolve_node("upstream", raw_target, next_trail)
+            if child_res is not None:
+                next_scope = "upstream"
+                next_key = raw_target
+
+        if child_res is None:
+            return None
+
+        child_dict, child_dep, child_label = child_res
+        resolved_dict = copy.deepcopy(child_dict)
+        resolved_dict.update(copy.deepcopy(fields))
+
+        if next_scope == "output":
+            dep: tuple[str, dict] | None = (next_key, copy.deepcopy(fields))
+            label = next_key
+        else:
+            if child_dep is not None:
+                dep_target, dep_extra = child_dep
+                merged_extra = copy.deepcopy(dep_extra)
+                merged_extra.update(copy.deepcopy(fields))
+                dep = (dep_target, merged_extra)
+                label = dep_target
+            else:
+                dep = None
+                label = child_label
+
+        return resolved_dict, dep, label
+
+    resolved: dict = {}
+    output_alias_deps: dict[str, tuple[str, dict]] = {}
+    to_drop: list[tuple[str, object]] = []
+
+    for name in list(selected.keys()):
+        entry = selected[name]
+        if not isinstance(entry, dict) or "alias_of" not in entry:
+            resolved[name] = entry
+            continue
+
+        status, raw_target, clean_fields = _inspect_alias_entry(entry)
+        if status == "normal":
+            resolved[name] = copy.deepcopy(clean_fields)
+            continue
+        if status == "invalid":
+            to_drop.append((name, entry.get("alias_of")))
+            continue
+
+        res = resolve_node("output", name, ())
+        if res is None:
+            to_drop.append((name, raw_target))
+            continue
+
+        resolved_dict, dep, label = res
+        resolved[name] = resolved_dict
+        if dep is not None:
+            output_alias_deps[name] = dep
+        log.info("Resolved upstream alias '%s' -> '%s'.", name, label)
+
+    for name, bad_target in to_drop:
+        log.warning(
+            "Upstream alias '%s' -> %r has no resolvable target; skipping.",
+            name,
+            bad_target,
+        )
+        output_alias_deps.pop(name, None)
+
+    if output_alias_deps:
+        output_alias_deps = {
+            k: v for k, v in output_alias_deps.items() if v[0] in resolved
+        }
+
+    return resolved, output_alias_deps
+
+
+def _order_alias_dependencies(
+    alias_deps: dict[str, tuple[str, dict]],
+) -> list[tuple[str, str, dict]]:
+    """Return ``(alias_key, target_key, extra_fields)`` in topological order
+    so targets are always finalized before aliases that copy from them.
+    """
+    ordered: list[tuple[str, str, dict]] = []
+    visited: set[str] = set()
+
+    def visit(key: str, active: set[str]) -> None:
+        if key in visited or key not in alias_deps or key in active:
+            return
+        target_key, extra = alias_deps[key]
+        visit(target_key, active | {key})
+        visited.add(key)
+        ordered.append((key, target_key, extra))
+
+    for alias_key in sorted(alias_deps):
+        visit(alias_key, set())
+    return ordered
 
 
 # ---------------------------------------------------------------------------
@@ -237,10 +432,14 @@ def merge_models(
         else:
             # update_existing=False: preserve existing fields, but absorb new fields from upstream
             if isinstance(merged[key], dict) and isinstance(value, dict):
+                had_alias_of = "alias_of" in merged[key] and "alias_of" not in value
+                if had_alias_of:
+                    del merged[key]["alias_of"]
                 new_fields = {k: v for k, v in value.items() if k not in merged[key]}
                 if new_fields:
                     merged[key].update(new_fields)
                     log.info("Model '%s': absorbed %d new field(s) from upstream: %s", key, len(new_fields), list(new_fields))
+                if had_alias_of or new_fields:
                     stats["updated"] += 1
                 else:
                     stats["unchanged"] += 1
@@ -398,9 +597,10 @@ def main() -> None:
     # 3. Fetch upstream
     upstream = fetch_upstream(config["upstream_url"])
 
-    # 4. Filter (bare keys first, then provider-prefixed fallbacks)
+    # 4. Filter (bare keys first, then provider-prefixed fallbacks) & resolve upstream alias_of
     filtered = filter_upstream(upstream, config)
     filtered.update(collect_provider_models(upstream, filtered, config))
+    filtered, upstream_aliases = resolve_upstream_aliases(filtered, upstream, config)
 
     # 5. Merge
     update_existing = config.get("update_existing", False)
@@ -423,17 +623,33 @@ def main() -> None:
     custom = config.get("custom_models", {})
 
     if update_existing:
-        # Upstream entries are rebuilt fresh each run, so aliases must copy the
-        # source *after* its custom fields are applied (otherwise they would
-        # lose them). Custom entries keyed by an alias are applied last.
+        # Upstream entries are rebuilt fresh each run, so aliases (both upstream
+        # alias_of entries and config aliases) must copy the source *after* its
+        # custom fields are applied (otherwise they would lose them). Custom
+        # entries keyed by an alias are applied after that alias copies its source.
         cache_1hr_count = fill_cache_1hr_pricing(merged, config)
         active_aliases = {k: v for k, v in aliases.items() if k not in filtered}
-        base_custom = {k: v for k, v in custom.items() if k not in active_aliases}
+        base_custom = {
+            k: v
+            for k, v in custom.items()
+            if k not in active_aliases and k not in upstream_aliases
+        }
         alias_custom = {k: v for k, v in custom.items() if k in active_aliases}
         merged = apply_custom_models(merged, base_custom, filtered, True)
+        for alias_key, target_key, extra_fields in _order_alias_dependencies(upstream_aliases):
+            if target_key not in merged:
+                continue
+            resolved = copy.deepcopy(merged[target_key])
+            resolved.update(copy.deepcopy(extra_fields))
+            merged[alias_key] = resolved
+            if alias_key in custom and alias_key not in active_aliases:
+                merged = apply_custom_models(
+                    merged, {alias_key: custom[alias_key]}, filtered, True
+                )
         if aliases:
             merged = apply_aliases(merged, aliases, frozenset(filtered))
         merged = apply_custom_models(merged, alias_custom, filtered, True)
+        cache_1hr_count += fill_cache_1hr_pricing(merged, config)
     else:
         # Legacy order (kept byte-for-byte compatible).
         # 6. Aliases
@@ -447,6 +663,11 @@ def main() -> None:
         if custom:
             merged = apply_custom_models(merged, custom, filtered, False)
 
+    # Resolve any stale alias_of entries carried over from existing data (e.g.
+    # an alias upstream later deleted under sync_mode="additive").
+    if any(isinstance(v, dict) and "alias_of" in v for v in merged.values()):
+        merged, _ = resolve_upstream_aliases(merged, upstream, config)
+
     # 9. Write output
     changed, new_hash = write_output(merged, output_path, hash_path, old_hash)
 
@@ -456,6 +677,7 @@ def main() -> None:
     log.info("Added:     %d", stats["added"])
     log.info("Updated:   %d", stats["updated"])
     log.info("Unchanged: %d", stats["unchanged"])
+    log.info("Upstream aliases resolved: %d", len(upstream_aliases))
     log.info("Aliases:   %d", len(aliases))
     log.info("Cache 1hr auto-filled: %d", cache_1hr_count)
     log.info("Custom:    %d", len(custom))
