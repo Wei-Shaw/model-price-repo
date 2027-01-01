@@ -27,6 +27,16 @@
     "sample_spec"
   ],
   "aliases": {
+    "kimi-latest": {
+      "source": "kimi-k3.1-pro",
+      "replace_if_alias_of": "kimi-k3",
+      "description": "Pricing compatibility only. The legacy request ID is deprecated. https://platform.kimi.ai/docs/models"
+    },
+    "minimax-latest": {
+      "source": "minimax-m4",
+      "replace_if_alias_of": "minimax-m3",
+      "description": "Standard global M4 pricing. https://platform.minimax.io/docs/guides/text-generation"
+    },
     "claude-opus-4-6-thinking": {
       "source": "claude-opus-4-6",
       "description": "Thinking variant, same pricing as claude-opus-4-6"
@@ -1411,6 +1421,26 @@
       "supports_tool_choice": true,
       "source": "https://docs.z.ai/guides/overview/pricing",
       "supports_vision": true
+    },
+    "minimax-m4": {
+      "input_cost_per_token": 8e-07,
+      "output_cost_per_token": 3.1e-06,
+      "cache_read_input_token_cost": 5e-08,
+      "litellm_provider": "minimax",
+      "mode": "chat",
+      "max_input_tokens": 1000000,
+      "supports_prompt_caching": true,
+      "source": "https://platform.minimax.io/docs/pricing/overview"
+    },
+    "minimax-m4-highspeed": {
+      "input_cost_per_token": 1.6e-06,
+      "output_cost_per_token": 6.2e-06,
+      "cache_read_input_token_cost": 1e-07,
+      "litellm_provider": "minimax",
+      "mode": "chat",
+      "max_input_tokens": 1000000,
+      "supports_prompt_caching": true,
+      "source": "https://platform.minimax.io/docs/pricing/overview"
     },
     "minimax-m3": {
       "input_cost_per_token": 3e-07,
