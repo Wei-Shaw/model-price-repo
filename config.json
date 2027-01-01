@@ -69,6 +69,119 @@
     "ratio": 1.6
   },
   "custom_models": {
+    "qwen3.6-plus": {
+      "input_cost_per_token": 5e-07,
+      "output_cost_per_token": 3e-06,
+      "cache_read_input_token_cost": 5e-08,
+      "cache_creation_input_token_cost": 6.25e-07,
+      "input_cost_per_token_above_256k_tokens": 2e-06,
+      "output_cost_per_token_above_256k_tokens": 6e-06,
+      "cache_read_input_token_cost_above_256k_tokens": 2e-07,
+      "cache_creation_input_token_cost_above_256k_tokens": 2.5e-06,
+      "litellm_provider": "dashscope",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-6-plus",
+      "_comment": "Singapore International USD list rates. Use implicit cache hits where published, otherwise explicit reads."
+    },
+    "qwen3.7-plus": {
+      "input_cost_per_token": 4e-07,
+      "output_cost_per_token": 1.6e-06,
+      "cache_read_input_token_cost": 8e-08,
+      "cache_creation_input_token_cost": 5e-07,
+      "input_cost_per_token_above_256k_tokens": 1.2e-06,
+      "output_cost_per_token_above_256k_tokens": 4.8e-06,
+      "cache_read_input_token_cost_above_256k_tokens": 2.4e-07,
+      "cache_creation_input_token_cost_above_256k_tokens": 1.5e-06,
+      "litellm_provider": "dashscope",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-7-plus",
+      "_comment": "Singapore International USD list rates. Use implicit cache hits where published, otherwise explicit reads."
+    },
+    "qwen3.7-max": {
+      "input_cost_per_token": 2.5e-06,
+      "output_cost_per_token": 7.5e-06,
+      "cache_read_input_token_cost": 5e-07,
+      "cache_creation_input_token_cost": 3.125e-06,
+      "litellm_provider": "dashscope",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-7-max",
+      "_comment": "Singapore International USD list rates. Use implicit cache hits where published, otherwise explicit reads."
+    },
+    "qwen3.8-flash": {
+      "input_cost_per_token": 1.5e-07,
+      "output_cost_per_token": 4.7e-07,
+      "cache_read_input_token_cost": 1.6e-08,
+      "cache_creation_input_token_cost": 2e-07,
+      "litellm_provider": "dashscope",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+      "_comment": "Singapore International USD list rates. Use implicit cache hits where published, otherwise explicit reads."
+    },
+    "qwen3.8-max": {
+      "input_cost_per_token": 2e-06,
+      "output_cost_per_token": 6e-06,
+      "cache_read_input_token_cost": 2.5e-07,
+      "cache_creation_input_token_cost": 2.5e-06,
+      "litellm_provider": "dashscope",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
+      "_comment": "Singapore International USD list rates. Use implicit cache hits where published, otherwise explicit reads."
+    },
+    "hy3": {
+      "input_cost_per_token": 1.32e-07,
+      "output_cost_per_token": 5.28e-07,
+      "cache_read_input_token_cost": 3.3e-08,
+      "litellm_provider": "tencent",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.tencentcloud.com/document/product/1300/78937",
+      "_comment": "International USD list rates, excluding temporary promotions."
+    },
+    "hy4-preview": {
+      "input_cost_per_token": 8.34e-07,
+      "output_cost_per_token": 2.501e-06,
+      "cache_read_input_token_cost": 4.2e-08,
+      "litellm_provider": "tencent",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://www.tencentcloud.com/document/product/1300/78937",
+      "_comment": "International USD list rates, excluding temporary promotions."
+    },
+    "longcat-2.0": {
+      "input_cost_per_token": 7.5e-07,
+      "output_cost_per_token": 2.95e-06,
+      "cache_read_input_token_cost": 1.5e-08,
+      "litellm_provider": "longcat",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://longcat.chat/platform/docs/Pricing/LongCat-2.0.html",
+      "_comment": "Standard pay-as-you-go USD rates, excluding the limited-time discount."
+    },
+    "mimo-v2.5": {
+      "input_cost_per_token": 1.4e-07,
+      "output_cost_per_token": 2.8e-07,
+      "cache_read_input_token_cost": 2.8e-09,
+      "litellm_provider": "xiaomi",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://mimo.mi.com/docs/pricing",
+      "_comment": "Legacy model ID. Overseas real-time rates only. See https://mimo.mi.com/docs/updates/deprecate"
+    },
+    "mimo-v2.5-pro": {
+      "input_cost_per_token": 4.35e-07,
+      "output_cost_per_token": 8.7e-07,
+      "cache_read_input_token_cost": 3.6e-09,
+      "litellm_provider": "xiaomi",
+      "mode": "chat",
+      "supports_prompt_caching": true,
+      "source": "https://mimo.mi.com/docs/pricing",
+      "_comment": "Legacy model ID. Overseas real-time rates only. See https://mimo.mi.com/docs/updates/deprecate"
+    },
     "claude-sonnet-5": {
       "_comment": "Per platform.claude.com/docs/en/about-claude/pricing: 'The $2/$10 per million input/output token pricing for Claude Sonnet 5 ... is now the standard price. The previously scheduled increase to $3/$15 ... on September 1, 2026 will not occur.' This is the permanent standard price; do NOT remove this override on 2026-09-01.",
       "cache_creation_input_token_cost": 2.5e-06,
